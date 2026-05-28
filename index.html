@@ -373,7 +373,7 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
       <h2 id="detailName"></h2>
       <button class="btn-icon" onclick="closeDetail()" title="Fechar">&times;</button>
     </div>
-    <a id="detailLink" class="detail-link" href="#" target="_blank"></a>
+    <a id="detailLink" class="btn btn-secondary btn-sm" href="#" target="_blank" style="text-decoration:none;margin-bottom:12px;display:inline-flex;">&#128218; Abrir Biblioteca</a>
     <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
       <button class="btn btn-primary btn-sm" onclick="openRecordFromDetail()">+ Atualizar Hoje</button>
       <button class="btn btn-secondary btn-sm" onclick="openEditModal(currentCampId)">&#9998; Editar</button>
@@ -558,7 +558,9 @@ function renderDashboard() {
           <span class="name">${esc(nome)}</span>
           <span class="badge ${badgeClass}">${c.status}</span>
         </div>
-        <div class="link-text">${esc(c.link)}</div>
+        <div class="actions-row" onclick="event.stopPropagation()" style="margin-top:0;margin-bottom:8px;">
+          <a href="${esc(c.link)}" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration:none;">&#128218; Abrir Biblioteca</a>
+        </div>
         <div class="metrics">
           <div class="metric">
             <span class="m-label">Ativos Agora</span>
@@ -660,7 +662,6 @@ function openDetail(campId) {
   const recs = registros[campId] || [];
 
   document.getElementById('detailName').textContent = camp.nome || extractDomain(camp.link);
-  document.getElementById('detailLink').textContent = camp.link;
   document.getElementById('detailLink').href = camp.link;
   document.getElementById('btnToggleStatus').textContent = camp.status === 'ativo' ? 'Pausar' : 'Reativar';
 
