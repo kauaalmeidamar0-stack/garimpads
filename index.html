@@ -195,6 +195,30 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
 .form-group textarea { resize: vertical; min-height: 60px; }
 .form-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
 
+/* TOOLBAR */
+.toolbar {
+  display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; align-items: center;
+}
+.search-box {
+  flex: 1; min-width: 200px; padding: 10px 14px 10px 38px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; color: var(--text);
+  font-family: inherit; font-size: 14px; transition: border-color .2s;
+}
+.search-box:focus { outline: none; border-color: var(--accent); }
+.search-wrap {
+  position: relative; flex: 1; min-width: 200px;
+}
+.search-wrap::before {
+  content: '\26B2'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  color: var(--text2); font-size: 16px; pointer-events: none;
+}
+.filter-select {
+  padding: 10px 14px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; color: var(--text); font-family: inherit; font-size: 14px;
+  cursor: pointer;
+}
+.filter-select:focus { outline: none; border-color: var(--accent); }
+
 /* EMPTY STATE */
 .empty-state {
   text-align: center; padding: 60px 20px;
@@ -269,6 +293,25 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
   <div class="section-title">
     <span>Campanhas em Minera&ccedil;&atilde;o</span>
   </div>
+  <div class="toolbar">
+    <div class="search-wrap">
+      <input type="text" class="search-box" id="searchInput" placeholder="Buscar campanha..." oninput="renderDashboard()">
+    </div>
+    <select class="filter-select" id="filterStatus" onchange="renderDashboard()">
+      <option value="todos">Todos os status</option>
+      <option value="ativo">Ativo</option>
+      <option value="pausado">Pausado</option>
+      <option value="finalizado">Finalizado</option>
+    </select>
+    <select class="filter-select" id="sortBy" onchange="renderDashboard()">
+      <option value="recente">Mais recentes</option>
+      <option value="nome">Nome A-Z</option>
+      <option value="ads_desc">Mais an&uacute;ncios</option>
+      <option value="ads_asc">Menos an&uacute;ncios</option>
+      <option value="crescendo">Crescendo primeiro</option>
+      <option value="caindo">Caindo primeiro</option>
+    </select>
+  </div>
   <div id="campaignsContainer"></div>
 </div>
 
@@ -331,8 +374,9 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
       <button class="btn-icon" onclick="closeDetail()" title="Fechar">&times;</button>
     </div>
     <a id="detailLink" class="detail-link" href="#" target="_blank"></a>
-    <div style="display:flex;gap:8px;margin-bottom:20px;">
+    <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
       <button class="btn btn-primary btn-sm" onclick="openRecordFromDetail()">+ Atualizar Hoje</button>
+      <button class="btn btn-secondary btn-sm" onclick="openEditModal(currentCampId)">&#9998; Editar</button>
       <button class="btn btn-secondary btn-sm" id="btnToggleStatus" onclick="toggleStatus()"></button>
       <button class="btn btn-danger btn-sm" onclick="confirmDelete()">Excluir</button>
     </div>
@@ -345,6 +389,33 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
       </thead>
       <tbody id="detailRecords"></tbody>
     </table>
+  </div>
+</div>
+
+<!-- EDIT CAMPAIGN MODAL -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3>Editar Campanha</h3>
+    <div class="form-group">
+      <label>Nome</label>
+      <input type="text" id="editNome" placeholder="Nome da campanha">
+    </div>
+    <div class="form-group">
+      <label>Link do An&uacute;ncio</label>
+      <input type="url" id="editLink" placeholder="Link da campanha">
+    </div>
+    <div class="form-group">
+      <label>Status</label>
+      <select id="editStatus">
+        <option value="ativo">Ativo</option>
+        <option value="pausado">Pausado</option>
+        <option value="finalizado">Finalizado</option>
+      </select>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-secondary" onclick="closeEditModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveEdit()">Salvar</button>
+    </div>
   </div>
 </div>
 
@@ -393,8 +464,17 @@ function getTrend(campId) {
   return { trend: 'stable', diff: 0 };
 }
 
+function getLastAds(campId) {
+  const recs = registros[campId] || [];
+  return recs.length > 0 ? recs[recs.length - 1].anuncios_ativos : 0;
+}
+
 function renderDashboard() {
   const container = document.getElementById('campaignsContainer');
+  const searchTerm = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  const filterStatus = document.getElementById('filterStatus')?.value || 'todos';
+  const sortBy = document.getElementById('sortBy')?.value || 'recente';
+
   const activeCamps = campanhas.filter(c => c.status === 'ativo');
 
   let growing = 0, declining = 0, stable = 0;
@@ -422,7 +502,43 @@ function renderDashboard() {
     return;
   }
 
-  container.innerHTML = '<div class="campaigns-grid">' + campanhas.map(c => {
+  let filtered = campanhas.filter(c => {
+    const nome = (c.nome || extractDomain(c.link)).toLowerCase();
+    const link = c.link.toLowerCase();
+    const matchSearch = !searchTerm || nome.includes(searchTerm) || link.includes(searchTerm);
+    const matchStatus = filterStatus === 'todos' || c.status === filterStatus;
+    return matchSearch && matchStatus;
+  });
+
+  const trendOrder = { up: 0, down: 1, stable: 2, novo: 3 };
+  filtered.sort((a, b) => {
+    switch (sortBy) {
+      case 'nome':
+        return (a.nome || extractDomain(a.link)).localeCompare(b.nome || extractDomain(b.link));
+      case 'ads_desc':
+        return getLastAds(b.id) - getLastAds(a.id);
+      case 'ads_asc':
+        return getLastAds(a.id) - getLastAds(b.id);
+      case 'crescendo':
+        return trendOrder[getTrend(a.id).trend] - trendOrder[getTrend(b.id).trend];
+      case 'caindo':
+        return (getTrend(a.id).trend === 'down' ? 0 : 1) - (getTrend(b.id).trend === 'down' ? 0 : 1);
+      default:
+        return new Date(b.data_criacao) - new Date(a.data_criacao);
+    }
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">&#128269;</div>
+        <h3>Nenhuma campanha encontrada</h3>
+        <p>Tente alterar os filtros ou o termo de busca.</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = '<div class="campaigns-grid">' + filtered.map(c => {
     const recs = registros[c.id] || [];
     const lastAds = recs.length > 0 ? recs[recs.length - 1].anuncios_ativos : '-';
     const dias = recs.length;
@@ -460,6 +576,7 @@ function renderDashboard() {
         <div class="trend-row">${trendHtml}</div>
         <div class="actions-row" onclick="event.stopPropagation()">
           <button class="btn btn-primary btn-sm" onclick="openRecordModal('${c.id}')">+ Atualizar</button>
+          <button class="btn btn-secondary btn-sm" onclick="openEditModal('${c.id}')" title="Editar">&#9998;</button>
         </div>
       </div>`;
   }).join('') + '</div>';
@@ -650,6 +767,46 @@ async function deleteRecord(recId) {
   openDetail(currentCampId);
 }
 
+// ============ EDIT CAMPAIGN ============
+let editingCampId = null;
+
+function openEditModal(campId) {
+  editingCampId = campId;
+  const camp = campanhas.find(c => c.id === campId);
+  document.getElementById('editNome').value = camp.nome || '';
+  document.getElementById('editLink').value = camp.link || '';
+  document.getElementById('editStatus').value = camp.status;
+  document.getElementById('editModal').classList.add('show');
+  setTimeout(() => document.getElementById('editNome').focus(), 100);
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').classList.remove('show');
+  editingCampId = null;
+}
+
+async function saveEdit() {
+  const nome = document.getElementById('editNome').value.trim();
+  const link = document.getElementById('editLink').value.trim();
+  const status = document.getElementById('editStatus').value;
+
+  if (!link) { toast('O link é obrigatório!', 'error'); return; }
+
+  const { error } = await sb.from('mineracao_campanhas').update({
+    nome: nome || null, link, status
+  }).eq('id', editingCampId);
+
+  if (error) { toast('Erro ao salvar: ' + error.message, 'error'); return; }
+
+  closeEditModal();
+  toast('Campanha atualizada!', 'success');
+  await loadAll();
+
+  if (document.getElementById('detailOverlay').classList.contains('show')) {
+    openDetail(editingCampId || currentCampId);
+  }
+}
+
 // ============ HELPERS ============
 function extractDomain(url) {
   try { return new URL(url).hostname.replace('www.', ''); }
@@ -677,6 +834,7 @@ function toast(msg, type = '') {
 // Keyboard shortcuts
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    closeEditModal();
     closeAddModal();
     closeRecordModal();
     closeDetail();
